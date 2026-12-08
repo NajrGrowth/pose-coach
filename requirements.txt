@@ -1,0 +1,8 @@
+# The versions this app was tested with. mediapipe also installs
+# opencv-contrib-python, sounddevice and matplotlib by itself.
+streamlit==1.68.0
+mediapipe==1.2.3
+opencv-python-headless==5.1.0.95
+numpy==2.5.5
+pillow==13.0.0
+onnxruntime==1.32.0

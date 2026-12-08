@@ -1,0 +1,13 @@
+# Screenshots of other bodybuilders, not ours to publish
+references/
+# Reference screenshots with the joints drawn on them
+references_joints/
+# The MediaPipe pose model (about 30 MB): the app downloads it on first start
+models/
+*.part
+# Needed once pose_coach is its own repository
+.venv/
+__pycache__/
+.DS_Store
+# My own test photos: they show people, never publish them
+test_photos/
