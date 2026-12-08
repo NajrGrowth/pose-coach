@@ -39,8 +39,15 @@ def classifier_session():
     return ort.InferenceSession(str(CLASSIFIER), providers=["CPUExecutionProvider"])
 
 
+@st.cache_resource(show_spinner=False)
+def model_file():
+    """Download the MediaPipe model once per server (see pose_model.ensure_model)."""
+    return ensure_model()
+
+
 @st.cache_resource
 def pose_detector():
+    model_file()
     return make_detector()
 
 
@@ -84,9 +91,11 @@ def analyse(photo, pose):
 
 def page():
     st.title("Posing coach")
-    if not MODEL.exists():
+    if MODEL.exists():
+        model_file()
+    else:
         with st.spinner("Downloading the pose model (about 30 MB). This only happens the first time..."):
-            ensure_model()
+            model_file()
 
     pose = st.selectbox("Which pose is in your photo?", list(POSES))
     upload = st.file_uploader("Upload a photo of your pose", type=["png", "jpg", "jpeg"])
