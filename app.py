@@ -150,30 +150,51 @@ def pose_label(pose):
     return pose if pose in ranges() else f"{pose} (coming soon)"
 
 
-def show_result(result, photo_bytes):
-    """The result: joints picture, summary, one card per body part, and the extras."""
+# Width of the photos in pixels: small enough that a portrait photo fits about
+# one phone screen, and the same on a laptop.
+PHOTO_WIDTH = 300
+
+
+def summary(statuses):
+    """One line: "Looks good!" or "N things to improve", plus the not-sure ones."""
+    to_improve = sum(kind == "improve" for kind, _ in statuses)
+    unsure = sum(kind == "unsure" for kind, _ in statuses)
+    line = f"{to_improve} thing{'s' * (to_improve != 1)} to improve" if to_improve else "Looks good!"
+    if unsure:
+        line += f" · {unsure} not sure"
+    return to_improve, line
+
+
+def show_photos(result, photo_bytes):
+    """The joints picture, with the original photo in a second tab."""
     if result["drawn"] is not None:
         joints_tab, photo_tab = st.tabs(["Your pose", "Original photo"])
-        joints_tab.image(cv2.cvtColor(result["drawn"], cv2.COLOR_BGR2RGB), width="stretch")
-        photo_tab.image(photo_bytes, width="stretch")
+        joints_tab.image(cv2.cvtColor(result["drawn"], cv2.COLOR_BGR2RGB), width=PHOTO_WIDTH)
+        photo_tab.image(photo_bytes, width=PHOTO_WIDTH)
     else:
-        st.image(photo_bytes, width="stretch")
+        st.image(photo_bytes, width=PHOTO_WIDTH)
 
+
+def show_result(result, photo_bytes):
+    """The result: summary, one compact card per body part, the photos, and the extras."""
     if result["message"]:
         st.warning(friendly(result["message"]), icon=":material/info:")
     else:
         statuses = [status(line) for line in result["tips"]]
-        to_improve = sum(kind == "improve" for kind, _ in statuses)
+        to_improve, line = summary(statuses)
         if to_improve == 0:
-            st.success("Looks good!", icon=":material/check_circle:")
+            st.success(line, icon=":material/check_circle:")
         else:
-            st.warning(f"{to_improve} thing{'s' * (to_improve != 1)} to improve", icon=":material/trending_up:")
+            st.warning(line, icon=":material/trending_up:")
         for name, (kind, text) in zip(NAMES, statuses):
             label, icon, colour = BADGES[kind]
-            with st.container(border=True):
-                st.markdown(f"**{BODY_PARTS[name]}**")
-                st.badge(label, icon=icon, color=colour)
+            with st.container(border=True, gap="small"):
+                with st.container(horizontal=True, vertical_alignment="center", gap="small"):
+                    st.markdown(f"**{BODY_PARTS[name]}**")
+                    st.badge(label, icon=icon, color=colour)
                 st.write(text)
+
+    show_photos(result, photo_bytes)
 
     with st.expander("What my Assignment 1 classifier thinks"):
         st.write(f"The classifier thinks: {result['label'].replace('_', ' ')} ({result['confidence']:.0%}).")
@@ -201,6 +222,7 @@ def page():
     with st.expander("How to take a good photo"):
         st.markdown(PHOTO_TIPS)
     upload = st.file_uploader("Take or upload a photo", type=["png", "jpg", "jpeg"])
+    st.caption("Your photo is only used for this analysis and is not saved.")
     if upload is None:
         return
 
