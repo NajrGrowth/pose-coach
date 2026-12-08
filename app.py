@@ -89,16 +89,118 @@ def analyse(photo, pose):
     return result
 
 
+# ---------------------------------------------------------------------------
+# The look of the page. Only display: the analysis above is unchanged.
+# ---------------------------------------------------------------------------
+
+# The name of each body part on its result card, in the order of NAMES.
+BODY_PARTS = {
+    "left elbow": "Left elbow",
+    "right elbow": "Right elbow",
+    "left shoulder": "Left arm",
+    "right shoulder": "Right arm",
+    "shoulder tilt": "Shoulder line",
+}
+UNSURE = " (not sure about this one)"
+
+PHOTO_TIPS = """
+- **Whole upper body in the frame**, from your head to below your hips.
+- **Nobody else** in the picture.
+- **Stand straight**, with your back to the camera for back poses.
+- **Camera at chest height**, about 2 to 3 metres away.
+- **Hold the phone straight**, not tilted.
+- **Good light**, without a bright window behind you.
+"""
+
+# The messages of analyse(), as short friendly lines.
+FRIENDLY = {
+    "No person was found": "We couldn't find you in this photo. Try one with your whole upper body in view.",
+    "Feedback for this pose": "Feedback for this pose is coming soon. Choose rear relaxed to try it now.",
+}
+
+
+def friendly(message):
+    for start, text in FRIENDLY.items():
+        if message.startswith(start):
+            return text
+    return message
+
+
+def status(line):
+    """("good" | "improve" | "unsure" | "unknown", text) for one tip line from feedback.tip()."""
+    if "could not be checked" in line:
+        return "unknown", line
+    if line.endswith(UNSURE):
+        return "unsure", line[: -len(UNSURE)]
+    if line.endswith("looks good."):
+        return "good", line
+    return "improve", line
+
+
+BADGES = {
+    "good": ("Good", ":material/check_circle:", "green"),
+    "improve": ("Improve", ":material/trending_up:", "orange"),
+    "unsure": ("Not sure: few reference photos", ":material/help:", "gray"),
+    "unknown": ("Could not check", ":material/visibility_off:", "gray"),
+}
+
+
+def pose_label(pose):
+    """The pose's name in the menu, with "(coming soon)" when it has no feedback yet."""
+    return pose if pose in ranges() else f"{pose} (coming soon)"
+
+
+def show_result(result, photo_bytes):
+    """The result: joints picture, summary, one card per body part, and the extras."""
+    if result["drawn"] is not None:
+        joints_tab, photo_tab = st.tabs(["Your pose", "Original photo"])
+        joints_tab.image(cv2.cvtColor(result["drawn"], cv2.COLOR_BGR2RGB), width="stretch")
+        photo_tab.image(photo_bytes, width="stretch")
+    else:
+        st.image(photo_bytes, width="stretch")
+
+    if result["message"]:
+        st.warning(friendly(result["message"]), icon=":material/info:")
+    else:
+        statuses = [status(line) for line in result["tips"]]
+        to_improve = sum(kind == "improve" for kind, _ in statuses)
+        if to_improve == 0:
+            st.success("Looks good!", icon=":material/check_circle:")
+        else:
+            st.warning(f"{to_improve} thing{'s' * (to_improve != 1)} to improve", icon=":material/trending_up:")
+        for name, (kind, text) in zip(NAMES, statuses):
+            label, icon, colour = BADGES[kind]
+            with st.container(border=True):
+                st.markdown(f"**{BODY_PARTS[name]}**")
+                st.badge(label, icon=icon, color=colour)
+                st.write(text)
+
+    with st.expander("What my Assignment 1 classifier thinks"):
+        st.write(f"The classifier thinks: {result['label'].replace('_', ' ')} ({result['confidence']:.0%}).")
+        st.caption("It does not know rear relaxed yet.")
+    with st.expander("About the accuracy"):
+        st.write(FLAT_PHOTO_WARNING)
+
+
 def page():
-    st.title("Posing coach")
+    st.set_page_config(page_title="Posing Coach", page_icon=":material/fitness_center:", layout="centered")
+    st.title("Posing Coach")
+    st.write("Photograph your pose and get clear feedback on what to change.")
+
     if MODEL.exists():
         model_file()
     else:
-        with st.spinner("Downloading the pose model (about 30 MB). This only happens the first time..."):
+        with st.spinner("Getting ready: downloading the pose model (about 30 MB), only the first time..."):
             model_file()
 
-    pose = st.selectbox("Which pose is in your photo?", list(POSES))
-    upload = st.file_uploader("Upload a photo of your pose", type=["png", "jpg", "jpeg"])
+    pose = st.selectbox("Your pose", list(POSES), format_func=pose_label)
+    if pose not in ranges():
+        st.info(friendly("Feedback for this pose"), icon=":material/schedule:")
+        return
+
+    with st.expander("How to take a good photo"):
+        st.markdown(PHOTO_TIPS)
+    upload = st.file_uploader("Take or upload a photo", type=["png", "jpg", "jpeg"])
     if upload is None:
         return
 
@@ -106,25 +208,9 @@ def page():
     with tempfile.NamedTemporaryFile(suffix=Path(upload.name).suffix) as f:
         f.write(upload.getvalue())
         f.flush()
-        with st.spinner("Looking at your photo..."):
+        with st.spinner("Looking at your pose..."):
             result = analyse(f.name, pose)
-
-    left, right = st.columns(2)
-    left.image(upload.getvalue(), caption="Your photo", width="stretch")
-    if result["drawn"] is not None:
-        right.image(cv2.cvtColor(result["drawn"], cv2.COLOR_BGR2RGB), caption="Detected joints",
-                    width="stretch")
-
-    st.subheader(f"Pose: {pose}")
-    st.caption(f"The classifier thinks: {result['label'].replace('_', ' ')} ({result['confidence']:.0%}). "
-               "The classifier does not know rear relaxed yet.")
-    if result["message"]:
-        st.warning(result["message"])
-    else:
-        st.subheader("Feedback")
-        for line in result["tips"]:
-            st.write(f"- {line}")
-    st.caption(FLAT_PHOTO_WARNING)
+    show_result(result, upload.getvalue())
 
 
 if __name__ == "__main__":
