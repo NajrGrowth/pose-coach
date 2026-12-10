@@ -115,7 +115,7 @@ PHOTO_TIPS = """
 # The messages of analyse(), as short friendly lines.
 FRIENDLY = {
     "No person was found": "We couldn't find you in this photo. Try one with your whole upper body in view.",
-    "Feedback for this pose": "Feedback for this pose is coming soon. Choose rear relaxed to try it now.",
+    "Feedback for this pose": "Feedback for this pose is coming soon. Choose another pose to try it now.",
 }
 
 
@@ -150,6 +150,24 @@ def pose_label(pose):
     return pose if pose in ranges() else f"{pose} (coming soon)"
 
 
+# The classifier's guess is shown as a gentle check when it is at least this
+# sure about a different pose than the one chosen. It never blocks the feedback.
+CHECK_CONFIDENCE = 0.70
+
+
+def pose_check(result, pose):
+    """The "did you pick the right pose?" line, or None.
+
+    Only for poses the classifier knows (its labels, like back_double_biceps),
+    and only when it is at least CHECK_CONFIDENCE sure about another one.
+    """
+    chosen = pose.replace(" ", "_")
+    if chosen not in LABELS or result["label"] == chosen or result["confidence"] < CHECK_CONFIDENCE:
+        return None
+    return (f"The classifier thinks this looks more like {result['label'].replace('_', ' ')}. "
+            "Did you pick the right pose?")
+
+
 # Width of the photos in pixels: small enough that a portrait photo fits about
 # one phone screen, and the same on a laptop.
 PHOTO_WIDTH = 300
@@ -175,8 +193,11 @@ def show_photos(result, photo_bytes):
         st.image(photo_bytes, width=PHOTO_WIDTH)
 
 
-def show_result(result, photo_bytes):
+def show_result(result, photo_bytes, pose):
     """The result: summary, one compact card per body part, the photos, and the extras."""
+    check = pose_check(result, pose)
+    if check:
+        st.info(check, icon=":material/help:")
     if result["message"]:
         st.warning(friendly(result["message"]), icon=":material/info:")
     else:
@@ -198,7 +219,8 @@ def show_result(result, photo_bytes):
 
     with st.expander("What my Assignment 1 classifier thinks"):
         st.write(f"The classifier thinks: {result['label'].replace('_', ' ')} ({result['confidence']:.0%}).")
-        st.caption("It does not know rear relaxed yet.")
+        if pose == "rear relaxed":
+            st.caption("It does not know rear relaxed yet.")
     with st.expander("About the accuracy"):
         st.write(FLAT_PHOTO_WARNING)
 
@@ -232,7 +254,7 @@ def page():
         f.flush()
         with st.spinner("Looking at your pose..."):
             result = analyse(f.name, pose)
-    show_result(result, upload.getvalue())
+    show_result(result, upload.getvalue(), pose)
 
 
 if __name__ == "__main__":

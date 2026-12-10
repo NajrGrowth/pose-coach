@@ -10,8 +10,12 @@ photo. The app:
 - shows what my image classifier from Assignment 1 (MAS1004 Data & AI, a
   ResNet18 for four poses) thinks the pose is, as extra information.
 
-Feedback is available for **rear relaxed** for now. The other poses are in the
-list and get feedback once they have reference values.
+Feedback is available for **rear relaxed** and **back double biceps**. The
+other poses are in the list as "coming soon" and get feedback once they have
+reference values. For back double biceps (one of the classifier's four poses),
+the app also gently asks "Did you pick the right pose?" when the classifier is
+at least 70% sure the photo shows a different pose; the feedback is shown
+either way.
 
 The feedback is based on a flat photo, so it can be less accurate if the
 camera angle or distance is different.

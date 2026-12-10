@@ -15,7 +15,7 @@ reference_ranges.json, so it does not need the photos.
 POSES = {
     "rear relaxed":       {"folder": "references/rear_relaxed", "back_pose": True},
     "back lat spread":    {"folder": None, "back_pose": True},
-    "back double biceps": {"folder": None, "back_pose": True},
+    "back double biceps": {"folder": "references/back_double_biceps", "back_pose": True},
     "side chest":         {"folder": None, "back_pose": False},
     "side triceps":       {"folder": None, "back_pose": False},
 }
