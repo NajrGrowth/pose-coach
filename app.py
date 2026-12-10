@@ -173,14 +173,31 @@ def pose_check(result, pose):
 PHOTO_WIDTH = 300
 
 
+# With this many body parts that could not be checked, the summary asks for a
+# clearer photo instead of saying "Looks good!" or "N things to improve".
+TOO_MANY_UNKNOWN = 3
+
+
 def summary(statuses):
-    """One line: "Looks good!" or "N things to improve", plus the not-sure ones."""
-    to_improve = sum(kind == "improve" for kind, _ in statuses)
-    unsure = sum(kind == "unsure" for kind, _ in statuses)
-    line = f"{to_improve} thing{'s' * (to_improve != 1)} to improve" if to_improve else "Looks good!"
-    if unsure:
-        line += f" · {unsure} not sure"
-    return to_improve, line
+    """(kind, line) for the summary above the cards.
+
+    kind is "unclear" when too many parts could not be checked, "improve" when
+    there is something to improve, or "good". The line counts the five statuses.
+    """
+    count = {k: sum(kind == k for kind, _ in statuses) for k in ("good", "improve", "unsure", "unknown")}
+    if count["unknown"] >= TOO_MANY_UNKNOWN:
+        checked = len(statuses) - count["unknown"]
+        return "unclear", (f"We could only check {checked} of {len(statuses)} body parts. "
+                           "Try a clearer photo: whole upper body in view, nothing in front of you.")
+    if count["improve"]:
+        kind, line = "improve", f"{count['improve']} thing{'s' * (count['improve'] != 1)} to improve"
+    else:
+        kind, line = "good", "Looks good!"
+    if count["unsure"]:
+        line += f" · {count['unsure']} not sure"
+    if count["unknown"]:
+        line += f" · {count['unknown']} could not be checked"
+    return kind, line
 
 
 def show_photos(result, photo_bytes):
@@ -202,11 +219,13 @@ def show_result(result, photo_bytes, pose):
         st.warning(friendly(result["message"]), icon=":material/info:")
     else:
         statuses = [status(line) for line in result["tips"]]
-        to_improve, line = summary(statuses)
-        if to_improve == 0:
+        kind, line = summary(statuses)
+        if kind == "good":
             st.success(line, icon=":material/check_circle:")
-        else:
+        elif kind == "improve":
             st.warning(line, icon=":material/trending_up:")
+        else:
+            st.warning(line, icon=":material/visibility_off:")
         for name, (kind, text) in zip(NAMES, statuses):
             label, icon, colour = BADGES[kind]
             with st.container(border=True, gap="small"):
