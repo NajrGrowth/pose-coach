@@ -78,7 +78,8 @@ def analyse(photo, pose):
     back_pose = reference["back_pose"] if reference else POSES[pose]["back_pose"]
     label, confidence = classify(photo)
     drawn, joints, _ = find_joints(pose_detector(), photo, back_pose=back_pose)
-    result = {"label": label, "confidence": confidence, "drawn": drawn, "tips": [], "message": None}
+    result = {"label": label, "confidence": confidence, "drawn": drawn, "tips": [], "message": None,
+              "angles": {}, "reference": {}}
     if joints is None:
         result["message"] = "No person was found in this photo. Try a photo where your whole upper body is clearly visible."
     elif reference is None:
@@ -86,6 +87,8 @@ def analyse(photo, pose):
     else:
         mine, _ = measure(joints)
         result["tips"] = [tip(name, mine.get(name), reference["angles"][name]) for name in NAMES]
+        result["angles"] = mine                      # my measured angles, for the numbers on the cards
+        result["reference"] = reference["angles"]    # the reference values of this pose
     return result
 
 
@@ -210,6 +213,16 @@ def show_photos(result, photo_bytes):
         st.image(photo_bytes, width=PHOTO_WIDTH)
 
 
+def angle_numbers(name, kind, result):
+    """The small caption under a card: my angle and the reference range, or None."""
+    mine = result["angles"].get(name)
+    refs = result["reference"].get(name)
+    if kind == "unknown" or mine is None or not refs:
+        return None
+    photos = f"{len(refs)} photo{'s' * (len(refs) != 1)}"
+    return f"Your angle: {mine:.0f}° · reference range: {min(refs):.0f}° to {max(refs):.0f}° ({photos})"
+
+
 def show_result(result, photo_bytes, pose):
     """The result: summary, one compact card per body part, the photos, and the extras."""
     check = pose_check(result, pose)
@@ -233,6 +246,9 @@ def show_result(result, photo_bytes, pose):
                     st.markdown(f"**{BODY_PARTS[name]}**")
                     st.badge(label, icon=icon, color=colour)
                 st.write(text)
+                numbers = angle_numbers(name, kind, result)
+                if numbers:
+                    st.caption(numbers)
 
     show_photos(result, photo_bytes)
 
@@ -241,6 +257,9 @@ def show_result(result, photo_bytes, pose):
         if pose == "rear relaxed":
             st.caption("It does not know rear relaxed yet.")
     with st.expander("About the accuracy"):
+        st.write("The numbers on the cards are joint angles measured in the flat 2D photo. "
+                 "Each one is compared with the range of the reference photos of that pose, "
+                 "lowest to highest, with a tolerance of 5 degrees.")
         st.write(FLAT_PHOTO_WARNING)
 
 
