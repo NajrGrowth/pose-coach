@@ -79,7 +79,7 @@ def analyse(photo, pose):
     label, confidence = classify(photo)
     drawn, joints, _ = find_joints(pose_detector(), photo, back_pose=back_pose)
     result = {"label": label, "confidence": confidence, "drawn": drawn, "tips": [], "message": None,
-              "angles": {}, "reference": {}}
+              "angles": {}, "reference": {}, "overlay": None}
     if joints is None:
         result["message"] = "No person was found in this photo. Try a photo where your whole upper body is clearly visible."
     elif reference is None:
@@ -89,6 +89,7 @@ def analyse(photo, pose):
         result["tips"] = [tip(name, mine.get(name), reference["angles"][name]) for name in NAMES]
         result["angles"] = mine                      # my measured angles, for the numbers on the cards
         result["reference"] = reference["angles"]    # the reference values of this pose
+        result["overlay"] = colour_joints(drawn, joints, result["tips"])
     return result
 
 
@@ -138,6 +139,41 @@ def status(line):
     if line.endswith("looks good."):
         return "good", line
     return "improve", line
+
+
+# Colours of the joints picture, in BGR (OpenCV's order): the card colours.
+OVERLAY_COLOURS = {
+    "good": (80, 200, 80),        # green
+    "improve": (0, 140, 255),     # orange
+    "unsure": (170, 170, 170),    # grey
+    "unknown": (170, 170, 170),   # grey
+}
+OVERLAY_LEGEND = "Green = good · Orange = improve · Grey = not sure / could not check"
+
+
+def colour_joints(drawn, joints, tips):
+    """A copy of the joints picture with the checked body parts in their card colour.
+
+    Rings around the elbows (elbow cards), the upper arms (arm position cards)
+    and the line between the shoulders (shoulder line card). The colour comes
+    from status() of each tip, so it always matches the cards.
+    """
+    image = drawn.copy()
+    height, width = image.shape[:2]
+    thick = max(4, round(min(width, height) / 90))
+    radius = max(14, round(min(width, height) / 22))
+    colour = {name: OVERLAY_COLOURS[status(line)[0]] for name, line in zip(NAMES, tips)}
+
+    def point(joint):
+        x, y, _ = joints[joint]
+        return round(x), round(y)
+
+    cv2.line(image, point("LEFT_SHOULDER"), point("RIGHT_SHOULDER"), colour["shoulder tilt"], thick)
+    for side in ("LEFT", "RIGHT"):
+        name = side.lower()
+        cv2.line(image, point(f"{side}_SHOULDER"), point(f"{side}_ELBOW"), colour[f"{name} shoulder"], thick)
+        cv2.circle(image, point(f"{side}_ELBOW"), radius, colour[f"{name} elbow"], thick)
+    return image
 
 
 BADGES = {
@@ -207,7 +243,10 @@ def show_photos(result, photo_bytes):
     """The joints picture, with the original photo in a second tab."""
     if result["drawn"] is not None:
         joints_tab, photo_tab = st.tabs(["Your pose", "Original photo"])
-        joints_tab.image(cv2.cvtColor(result["drawn"], cv2.COLOR_BGR2RGB), width=PHOTO_WIDTH)
+        picture = result["overlay"] if result.get("overlay") is not None else result["drawn"]
+        joints_tab.image(cv2.cvtColor(picture, cv2.COLOR_BGR2RGB), width=PHOTO_WIDTH)
+        if result.get("overlay") is not None:
+            joints_tab.caption(OVERLAY_LEGEND)
         photo_tab.image(photo_bytes, width=PHOTO_WIDTH)
     else:
         st.image(photo_bytes, width=PHOTO_WIDTH)
