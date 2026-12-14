@@ -77,7 +77,7 @@ def analyse(photo, pose):
     reference = ranges().get(pose)
     back_pose = reference["back_pose"] if reference else POSES[pose]["back_pose"]
     label, confidence = classify(photo)
-    drawn, joints, _ = find_joints(pose_detector(), photo, back_pose=back_pose)
+    drawn, joints, _ = find_joints(pose_detector(), photo, back_pose=back_pose, draw_legs=False)
     result = {"label": label, "confidence": confidence, "drawn": drawn, "tips": [], "message": None,
               "angles": {}, "reference": {}, "overlay": None}
     if joints is None:
@@ -176,10 +176,15 @@ def colour_joints(drawn, joints, tips):
     return image
 
 
+def careful(text):
+    """The tip of a not-sure card, worded carefully: "Maybe bend your left elbow a bit more."."""
+    return "Maybe " + text[0].lower() + text[1:]
+
+
 BADGES = {
     "good": ("Good", ":material/check_circle:", "green"),
     "improve": ("Improve", ":material/trending_up:", "orange"),
-    "unsure": ("Not sure: few reference photos", ":material/help:", "gray"),
+    "unsure": ("Not sure", ":material/help:", "gray"),
     "unknown": ("Could not check", ":material/visibility_off:", "gray"),
 }
 
@@ -263,12 +268,13 @@ def angle_numbers(name, kind, result):
 
 
 def show_result(result, photo_bytes, pose):
-    """The result: summary, one compact card per body part, the photos, and the extras."""
+    """The result: pose check, summary, the photos, one compact card per body part, and the extras."""
     check = pose_check(result, pose)
     if check:
         st.info(check, icon=":material/help:")
     if result["message"]:
         st.warning(friendly(result["message"]), icon=":material/info:")
+        show_photos(result, photo_bytes)
     else:
         statuses = [status(line) for line in result["tips"]]
         kind, line = summary(statuses)
@@ -278,18 +284,17 @@ def show_result(result, photo_bytes, pose):
             st.warning(line, icon=":material/trending_up:")
         else:
             st.warning(line, icon=":material/visibility_off:")
+        show_photos(result, photo_bytes)
         for name, (kind, text) in zip(NAMES, statuses):
             label, icon, colour = BADGES[kind]
             with st.container(border=True, gap="small"):
                 with st.container(horizontal=True, vertical_alignment="center", gap="small"):
                     st.markdown(f"**{BODY_PARTS[name]}**")
                     st.badge(label, icon=icon, color=colour)
-                st.write(text)
+                st.write(careful(text) if kind == "unsure" else text)
                 numbers = angle_numbers(name, kind, result)
                 if numbers:
                     st.caption(numbers)
-
-    show_photos(result, photo_bytes)
 
     with st.expander("What my Assignment 1 classifier thinks"):
         st.write(f"The classifier thinks: {result['label'].replace('_', ' ')} ({result['confidence']:.0%}).")

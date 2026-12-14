@@ -83,7 +83,7 @@ def angle_at(a, b, c):
     return math.degrees(math.acos(max(-1.0, min(1.0, cos))))
 
 
-def find_joints(detector, photo, back_pose=None):
+def find_joints(detector, photo, back_pose=None, draw_legs=True):
     """Run MediaPipe on one photo. Returns (image, joints, notes).
 
     joints: {name: (x_px, y_px, visibility)} for the 12 main joints of the
@@ -91,6 +91,8 @@ def find_joints(detector, photo, back_pose=None):
     back_pose: True for a pose where the back faces the camera (then left and
     right are swapped back when MediaPipe has them the wrong way round), False
     for a pose where it does not. None uses the BACK_POSE setting above.
+    draw_legs: False leaves the knees, ankles, heels and feet out of the
+    picture (only the drawing; the joints and angles are the same).
     """
     if back_pose is None:
         back_pose = BACK_POSE
@@ -132,10 +134,15 @@ def find_joints(detector, photo, back_pose=None):
 
     def pixel(i):
         return int(points[i].x * width), int(points[i].y * height)
+    first_leg_point = PoseLandmark.LEFT_KNEE.value  # knees, ankles, heels and feet come after the hips
     for connection in PoseLandmarksConnections.POSE_LANDMARKS:
+        if not draw_legs and max(connection.start, connection.end) >= first_leg_point:
+            continue
         cv2.line(image, pixel(connection.start), pixel(connection.end), (255, 255, 255), thickness)
     for name in MAIN_JOINTS:
         i = PoseLandmark[name].value
+        if not draw_legs and i >= first_leg_point:
+            continue
         cv2.circle(image, pixel(i), thickness * 3, colour(points[i].visibility), -1)
     return image, joints, notes
 
